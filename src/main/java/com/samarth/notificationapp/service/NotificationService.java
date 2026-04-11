@@ -16,6 +16,7 @@ import com.google.firebase.messaging.Message;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -215,5 +216,27 @@ public class NotificationService {
         );
 
         System.out.println("✅ Real-time WebSocket notification sent to user: " + userId);
+    }
+
+    // Get unread notifications count
+    public long getUnreadCount(Long userId) {
+        return notificationRepository.countByUserIdAndIsRead(userId, false);
+    }
+
+    // Mark single notification as read
+    @Transactional
+    public void markNotificationAsRead(Long notificationId) {
+        notificationRepository.markAsRead(notificationId);
+    }
+
+    // Mark all as read
+    @Transactional
+    public void markAllAsRead(Long userId) {
+        notificationRepository.markAllAsRead(userId);
+    }
+
+    // Get only unread notifications
+    public List<Notification> getUnreadNotifications(Long userId) {
+        return notificationRepository.findByUserIdAndIsReadOrderByCreatedAtDesc(userId, false);
     }
 }
