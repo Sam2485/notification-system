@@ -14,6 +14,7 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.Message;
 // Use full path for Firebase Notification to avoid conflict
 import lombok.RequiredArgsConstructor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -28,6 +29,8 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final UserDeviceRepository userDeviceRepository;
+
+    private final SimpMessagingTemplate messagingTemplate;
 
     public Notification sendNotification(NotificationRequest request) {
         // Save to database
@@ -192,5 +195,25 @@ public class NotificationService {
             System.err.println("❌ Failed to send global notification: " + e.getMessage());
             throw new RuntimeException(e);
         }
+    }
+
+    // Send real-time notification via WebSocket
+    public void sendRealTimeNotification(Long userId, String title, String message) {
+        Notification notification = new Notification();
+        notification.setUserId(userId);
+        notification.setTitle(title);
+        notification.setMessage(message);
+
+        // Save to DB
+        notificationRepository.save(notification);
+
+        // Send via WebSocket to specific user
+        messagingTemplate.convertAndSendToUser(
+                userId.toString(),
+                "/notifications",
+                notification
+        );
+
+        System.out.println("✅ Real-time WebSocket notification sent to user: " + userId);
     }
 }
