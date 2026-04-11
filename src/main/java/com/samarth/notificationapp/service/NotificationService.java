@@ -3,6 +3,8 @@ package com.samarth.notificationapp.service;
 
 import com.samarth.notificationapp.dto.DeviceTokenRequest;
 import com.samarth.notificationapp.dto.NotificationRequest;
+import com.samarth.notificationapp.dto.TopicNotificationRequest;
+import com.samarth.notificationapp.dto.TopicSubscriptionRequest;
 import com.samarth.notificationapp.model.Notification;           // Your model
 import com.samarth.notificationapp.model.UserDevice;
 import com.samarth.notificationapp.repository.NotificationRepository;
@@ -83,25 +85,112 @@ public class NotificationService {
 
     // Register / Update Device Token
     public UserDevice registerDeviceToken(DeviceTokenRequest request) {
-        // Check if token already exists for this user
         Optional<UserDevice> existingDevice = userDeviceRepository.findByUserId(request.getUserId());
 
         UserDevice userDevice;
 
         if (existingDevice.isPresent()) {
-            // Update existing token
             userDevice = existingDevice.get();
             userDevice.setDeviceToken(request.getDeviceToken());
         } else {
-            // Create new entry
             userDevice = new UserDevice();
             userDevice.setUserId(request.getUserId());
             userDevice.setDeviceToken(request.getDeviceToken());
         }
 
         UserDevice savedDevice = userDeviceRepository.save(userDevice);
-        System.out.println("✅ Device token registered for user: " + request.getUserId());
 
+        // Auto subscribe to global "all" topic
+        autoSubscribeToGlobalTopic(request.getDeviceToken());
+
+        System.out.println("✅ Device token registered + subscribed to 'all' topic for user: " + request.getUserId());
         return savedDevice;
+    }
+
+    private void autoSubscribeToGlobalTopic(String token) {
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic(List.of(token), "all");
+            System.out.println("✅ Auto subscribed to global topic 'all'");
+        } catch (Exception e) {
+            System.err.println("⚠️ Failed to auto-subscribe to 'all' topic: " + e.getMessage());
+        }
+    }
+
+    // Subscribe user to a topic
+    public String subscribeToTopic(TopicSubscriptionRequest request) {
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic(
+                    List.of(getDeviceTokenByUserId(request.getUserId())),
+                    request.getTopic()
+            );
+            System.out.println("✅ User " + request.getUserId() + " subscribed to topic: " + request.getTopic());
+            return "Subscribed successfully to " + request.getTopic();
+        } catch (Exception e) {
+            System.err.println("❌ Subscription failed: " + e.getMessage());
+            throw new RuntimeException(e);
+        }
+    }
+
+    // Unsubscribe user from a topic
+    public String unsubscribeFromTopic(TopicSubscriptionRequest request) {
+        try {
+            FirebaseMessaging.getInstance().unsubscribeFromTopic(
+                    List.of(getDeviceTokenByUserId(request.getUserId())),
+                    request.getTopic()
+            );
+            System.out.println("✅ User " + request.getUserId() + " unsubscribed from topic: " + request.getTopic());
+            return "Unsubscribed successfully from " + request.getTopic();
+        } catch (Exception e) {
+            System.err.println("❌ Unsubscription failed: " + e.getMessage());
+            throw new RuntimeException(e);
+        }
+    }
+
+    // Send notification to all users in a topic
+    public String sendToTopic(TopicNotificationRequest request) {
+        try {
+            Message message = Message.builder()
+                    .setTopic(request.getTopic())
+                    .setNotification(com.google.firebase.messaging.Notification.builder()
+                            .setTitle(request.getTitle())
+                            .setBody(request.getMessage())
+                            .build())
+                    .build();
+
+            String response = FirebaseMessaging.getInstance().send(message);
+            System.out.println("✅ Notification sent to topic '" + request.getTopic() + "' : " + response);
+            return "Notification sent to topic successfully";
+        } catch (Exception e) {
+            System.err.println("❌ Failed to send to topic: " + e.getMessage());
+            throw new RuntimeException(e);
+        }
+    }
+
+    // Helper method
+    private String getDeviceTokenByUserId(Long userId) {
+        return userDeviceRepository.findByUserId(userId)
+                .map(UserDevice::getDeviceToken)
+                .orElseThrow(() -> new RuntimeException("Device token not found for user: " + userId));
+    }
+
+    // Send notification to ALL users
+    public String sendToAllUsers(TopicNotificationRequest request) {
+        try {
+            // We use the global topic "all"
+            Message message = Message.builder()
+                    .setTopic("all")
+                    .setNotification(com.google.firebase.messaging.Notification.builder()
+                            .setTitle(request.getTitle())
+                            .setBody(request.getMessage())
+                            .build())
+                    .build();
+
+            String response = FirebaseMessaging.getInstance().send(message);
+            System.out.println("✅ Global notification sent to ALL users: " + response);
+            return "Notification sent to all users successfully";
+        } catch (Exception e) {
+            System.err.println("❌ Failed to send global notification: " + e.getMessage());
+            throw new RuntimeException(e);
+        }
     }
 }
